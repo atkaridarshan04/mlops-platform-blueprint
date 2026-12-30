@@ -24,13 +24,12 @@ python -m pipelines.train
 * Applies preprocessing and feature engineering
 * Trains the selected model
 * Evaluates performance
-* Saves Production artifacts
+* Logs the run to MLflow and registers a new model version
 
 **Outputs**
 
-```
-artifacts/Production/
-```
+* An MLflow run with parameters, metrics and the dataset hash
+* A new version of `CaliforniaHousingRegressor`, with its files in S3
 
 ---
 
@@ -42,16 +41,15 @@ python -m pipelines.inference
 
 **What it does**
 
-* Loads Production artifacts
-* Reads inference input data
-* Applies identical preprocessing
-* Runs predictions
-* Writes outputs
+* Loads the model with the `production` alias from MLflow
+* Reads `data/inference/sample_input.csv`
+* Runs predictions, with the preprocessing inside the model
+* Writes the results
 
 **Outputs**
 
 ```
-outputs/predictions.json
+outputs/batch_run_001.json
 ```
 
 
