@@ -28,7 +28,12 @@ Specifically, we observed the following risks:
 
 ## ✅ Design Decision: MLflow PyFunc with Bundled Preprocessing
 
-We package **all inference-time logic** into a **single MLflow PyFunc model artifact**, which is then registered and versioned in MLflow. 
+We package **all inference-time logic** into a **single MLflow PyFunc model artifact**, which is then registered and versioned in MLflow.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../__assets/model-packaging-dark.svg">
+  <img src="../__assets/model-packaging-light.svg" alt="Before, training and the API each prepared the data with their own code. After, both the live service and the batch job use one MLflow model that contains the preparation steps.">
+</picture>
 
 ### Why MLflow PyFunc?
 
@@ -105,7 +110,7 @@ A single model version represents:
 Inference consumes **one object** and calls:
 
 ```python
-model.predict(context, raw_input_df)
+model.predict(raw_input_df)
 ```
 
 No preprocessing logic exists outside the model artifact.

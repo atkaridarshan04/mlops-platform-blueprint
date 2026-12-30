@@ -6,6 +6,11 @@ This project uses **DVC (Data Version Control)** to manage and version the
 DVC enables reproducibility by ensuring that every Git commit is associated
 with an **exact version of the data** used at that point in time.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./__assets/dvc-versions-dark.svg">
+  <img src="./__assets/dvc-versions-light.svg" alt="Each Git commit holds a small .dvc file that points to one exact version of housing.csv in S3.">
+</picture>
+
 ## 🧠 Data Versioning Strategy
 
 This project follows a **minimal and intentional DVC strategy**.

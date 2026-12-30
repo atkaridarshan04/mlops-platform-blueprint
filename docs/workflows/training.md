@@ -33,7 +33,7 @@ Training runs as **ephemeral Kubernetes Jobs** that pull code and data at runtim
 
 ## MLflow Integration
 
-The training pipeline creates a unified model artifact:
+The training pipeline creates a unified model artifact. [This picture](../codebase/model-packaging.md#-design-decision-mlflow-pyfunc-with-bundled-preprocessing) shows how.
 
 ```python
 inference_pipeline = HousingInferencePipeline(

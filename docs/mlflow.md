@@ -157,6 +157,11 @@ The system enforces a strict separation of concerns:
 
 Inference runtimes **never talk to MLflow directly**.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./__assets/mlflow-to-kserve-dark.svg">
+  <img src="./__assets/mlflow-to-kserve-light.svg" alt="At deploy time the production label in MLflow is turned into an S3 address. When the service runs, KServe loads the model from S3 and never calls MLflow.">
+</picture>
+
 ---
 
 ### Registered Model
@@ -179,9 +184,9 @@ Training flow:
 
 1. Training job logs a new model version
 2. Artifacts are stored in S3
-3. Alias update is performed **manually** (for now)
+3. The `promote` step of the [Argo workflow](./argo-workflow.md) updates the alias, or you do it by hand in the manual approach
 
-> Alias updates are intentionally decoupled from training to allow human or automated approval workflows later.
+> Alias updates are a separate step from training, so an approval can be added between them later.
 
 ---
 

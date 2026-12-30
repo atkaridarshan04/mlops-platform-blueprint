@@ -10,6 +10,11 @@ Online inference uses **KServe with MLServer runtime** for production-grade mode
 
 **Critical principle**: Inference pods **never talk to MLflow**. They only read from S3.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../__assets/mlflow-to-kserve-dark.svg">
+  <img src="../__assets/mlflow-to-kserve-light.svg" alt="At deploy time the production label in MLflow is turned into an S3 address. When the service runs, KServe loads the model from S3 and never calls MLflow.">
+</picture>
+
 ## High-Level Flow
 
 1. **KServe** pulls MLflow PyFunc model from **resolved S3 path**
