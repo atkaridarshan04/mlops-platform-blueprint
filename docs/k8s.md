@@ -132,6 +132,8 @@ This handles:
 - Artifact URI resolution
 - Git manifest updates
 
+It ends with a commit, so the changed manifest still has to be applied to the cluster (step 6).
+
 **Quick start:**
 ```bash
 argo submit argo/workflow.yml --watch
@@ -156,7 +158,7 @@ kubectl apply -f k8s/security/s3-auth.yml
 ### 3.2 Launch Training Job
 
 ```bash
-kubectl apply -f k8s/workload/training-job.yml
+kubectl apply -f k8s/workloads/training-job.yml
 ```
 
 This job will:
@@ -191,8 +193,7 @@ In **MLflow → Models**:
 
 ![mlflow-model-alias](./__assets/mlflow-model-alias.png)
 
-> Alias management is **manual for now**.
-> CI/CD automation will be added later.
+> This is only needed in the manual approach. The [Argo workflow](./argo-workflow.md) sets the alias by itself.
 
 
 

@@ -14,83 +14,14 @@ The workflow automates:
 
 ## 🧩 Architecture Overview
 
-### Workflow Components
+The pipeline runs **4 steps in order**. The first step passes the model version on, and the third passes the S3 address on:
 
-The MLOps pipeline consists of **4 sequential steps** with parameter passing:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./__assets/argo-workflow-dark.svg">
+  <img src="./__assets/argo-workflow-light.svg" alt="Four steps in order: train, promote, resolve-uri and update-git. The first three use MLflow, the last one writes to Git.">
+</picture>
 
-```mermaid
-graph TB
-    A[Train Model] --> B[Promote Model]
-    B --> C[Resolve Artifact URI]
-    C --> D[Update Git Config]
-    
-    A --> E[Model Version Output]
-    E --> B
-    C --> F[S3 URI Output]
-    F --> D
-```
-
-### Component Interaction Diagram
-
-```mermaid
-graph TB
-    subgraph "Argo Workflows Namespace"
-        WF[Workflow Controller]
-        WF --> P1[Train Pod]
-        WF --> P2[Promote Pod]
-        WF --> P3[Resolve Pod]
-        WF --> P4[Git Update Pod]
-    end
-    
-    subgraph "MLflow Namespace"
-        MLF[MLflow Server]
-        PG[PostgreSQL]
-        MLF --> PG
-    end
-    
-    subgraph "External Storage"
-        S3D[S3 DVC Data<br/>mlops-housing-data-bucket]
-        S3A[S3 MLflow Artifacts<br/>mlflow-artifact-store]
-    end
-    
-    subgraph "Git Repository"
-        GH[GitHub Repo]
-        MF[K8s Manifests<br/>inference-service.yml]
-        GH --> MF
-    end
-    
-    subgraph "Step Execution Flow"
-        P1 --> |"model-version"| P2
-        P2 --> P3
-        P3 --> |"model-uri"| P4
-    end
-    
-    %% Step 1: Training
-    P1 --> S3D
-    P1 --> MLF
-    P1 --> S3A
-    
-    %% Step 2: Promotion
-    P2 --> MLF
-    
-    %% Step 3: Resolution
-    P3 --> MLF
-    
-    %% Step 4: Git Update
-    P4 --> GH
-    
-    %% Styling
-    classDef argoPod fill:#EF7B4D,stroke:#333,stroke-width:2px,color:#fff
-    classDef mlflowComp fill:#0194E2,stroke:#333,stroke-width:2px,color:#fff
-    classDef storage fill:#FF9900,stroke:#333,stroke-width:2px,color:#fff
-    classDef git fill:#24292e,stroke:#333,stroke-width:2px,color:#fff
-    
-    class P1,P2,P3,P4,WF argoPod
-    class MLF,PG mlflowComp
-    class S3D,S3A storage
-    class GH,MF git
-```
-
+> The workflow ends with a commit. Nothing in this repository applies the changed manifest to the cluster: run `kubectl apply -f k8s/workloads/inference-service.yml`, or let a GitOps tool such as Argo CD watch the repository.
 
 ### Key Design Principles
 

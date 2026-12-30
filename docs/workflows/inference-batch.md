@@ -19,9 +19,9 @@ Batch inference uses the same unified model as KServe online inference:
 
 ```python
 model = mlflow.pyfunc.load_model("models:/CaliforniaHousingRegressor@production")
-predictions = model.predict(context=None, model_input=raw_data)
+predictions = model.predict(raw_data)
 ```
 
 ## Key Design Choice
 
-Batch inference uses the same model artifacts as online inference, ensuring consistent behavior.
+Batch inference uses the same model artifacts as online inference, ensuring consistent behavior. [This picture](../codebase/model-packaging.md#-design-decision-mlflow-pyfunc-with-bundled-preprocessing) shows how.

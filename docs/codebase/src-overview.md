@@ -8,6 +8,5 @@ This document explains how the source code is organized and why.
 src/
 ├── inference/      # Inference helpers and pipelines
 ├── preprocessing/  # Feature engineering & transformations
-├── models/         # Model training logic
-├── utils/          # Logging and shared utilities
+└── models/         # Model training and evaluation
 ```
