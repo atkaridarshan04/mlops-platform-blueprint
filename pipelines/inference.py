@@ -21,7 +21,7 @@ logging.basicConfig(
 logger = logging.getLogger("inference_pipeline")
 
 
-MODEL_URI = "models:/CaliforniaHousingRegressor@Production"   # Alias based
+MODEL_URI = "models:/CaliforniaHousingRegressor@production"   # Alias based
 # MODEL_URI = "models:/CaliforniaHousingRegressor/1"            # Version based
 # MODEL_URI = "serving/models/"    # Local path based
 
