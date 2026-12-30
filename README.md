@@ -72,7 +72,7 @@ DVC (S3) → K8s Training Job → MLflow (K8s) → S3 Artifacts → KServe → V
 6. **KServe** pulls model from S3 using resolved `storageUri`
 7. **MLServer** loads PyFunc model and serves via V2 protocol
 
-![System Architecture Diagram](./docs/__assets/architecture.png)
+[![System Architecture Diagram](./docs/__assets/architecture.svg)](./docs/__assets/architecture.png)
 
 
 ## 🚀 Quick Start (Main Branch)
