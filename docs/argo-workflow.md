@@ -1,20 +1,6 @@
-# ⚡ Argo Workflows for MLOps CI
+# ⚡ Automate Training with Argo Workflows
 
-This document describes the CI automation pipeline implemented using Argo Workflows for this project.
-
-The workflow automates:
-
-- model training
-- MLflow model registration
-- production alias promotion
-- model artifact resolution
-- Git-based deployment configuration update
-
-> This implementation demonstrates **production-grade CI automation** for ML model lifecycle management.
-
-## 🧩 Architecture Overview
-
-The pipeline runs **4 steps in order**. The first step passes the model version on, and the third passes the S3 address on:
+One command trains a model, promotes it and writes its address to Git. It replaces steps 5.1 to 6.1 of [k8s.md](./k8s.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./__assets/argo-workflow-dark.svg">
@@ -23,260 +9,82 @@ The pipeline runs **4 steps in order**. The first step passes the model version 
 
 > The workflow ends with a commit. Nothing in this repository applies the changed manifest to the cluster: run `kubectl apply -f k8s/workloads/inference-service.yml`, or let a GitOps tool such as Argo CD watch the repository.
 
-### Key Design Principles
+> ⚠️ Every run promotes the model it just trained, even if it is worse than the last one. There is no quality check or approval step yet.
 
-- **Kubernetes-native**: Runs entirely within cluster
-- **GitOps-driven**: All changes committed to Git
-- **Artifact lineage**: Complete traceability from data to deployment
-- **Idempotent**: Safe to re-run at any stage
-- **Parameterized**: Configurable model names and versions
+## Prerequisites
 
-## 📋 Prerequisites
+- Steps 1 to 4 of [k8s.md](./k8s.md): your own values, the dataset, MLflow with your AWS keys, and KServe
+- The [Argo CLI](https://github.com/argoproj/argo-workflows/releases)
 
-### 1. Kubernetes Cluster Requirements
+## 1. Install Argo Workflows
 
-**Verify cluster access:**
-```bash
-kubectl cluster-info
-kubectl get nodes
-```
-
-### 2. Argo Workflows Installation
-
-**Install Argo Workflows:**
 ```bash
 kubectl create namespace argo
-kubectl apply -n argo -f https://github.com/argoproj/argo-workflows/releases/latest/download/install.yaml
-```
-
-Also make sure u have the Argo CLI installed.
-
-**Verify installation:**
-```bash
+kubectl apply --server-side -n argo -f https://github.com/argoproj/argo-workflows/releases/latest/download/install.yaml
 kubectl get pods -n argo
-argo version
 ```
 
-### 3. MLflow Infrastructure
+## 2. Allow it to push to your fork
 
-**Required components:**
-- MLflow server (in-cluster)
-- PostgreSQL backend store
-- S3 artifact store
+The last step commits to your fork, so it needs a GitHub token. Create a [fine-grained token](https://github.com/settings/personal-access-tokens) for your fork only, with the permission **Contents: Read and write**. Then add it straight to the cluster:
 
-**Verify MLflow:**
 ```bash
-kubectl get pods -n mlflow
-kubectl port-forward svc/mlflow 5000:5000 -n mlflow
-curl http://localhost:5000/health
+export GITHUB_TOKEN=<your-token>
+kubectl create secret generic github-token --from-literal=token="$GITHUB_TOKEN"
 ```
 
-**Reference:** [`k8s.md`](./k8s.md)
+[`k8s/security/github-auth.yml`](../k8s/security/github-auth.yml) shows what this secret looks like. Don't put a real token in that file.
 
-### 4. S3 Storage Configuration
+## 3. Allow it to run
 
-**Required buckets:**
-- DVC data storage: `mlops-housing-data-bucket`
-- MLflow artifacts: `mlflow-artifact-store-123-da`
-
-**ServiceAccount with S3 permissions:**
-```bash
-kubectl apply -f k8s/security/s3-auth.yml
-```
-
-**Reference:** [`dvc.md`](./dvc.md) & [`k8s.md`](./k8s.md)
-
-### 5. GitHub Integration
-
-**Create GitHub token:**
-- Repository: `Contents: Write` permission
-- Generate at: https://github.com/settings/tokens
-
-**Create Kubernetes secret:**
-```bash
-kubectl apply -f k8s/security/github-auth.yml
-```
-
-### 6. RBAC Configuration
-To authorize the workflow to orchestrate pods and manage task results within the cluster, apply the following: 
+The workflow runs as the `s3-sa` service account in the `default` namespace. This lets it manage its own pods and pass results between steps:
 
 ```bash
 kubectl apply -f k8s/security/rbac.yml
 ```
-> Note: This binds the necessary permissions to the s3-sa ServiceAccount, following the principle of least privilege.
 
+## 4. Run it
 
-## 🚀 Workflow Details
-
-### Workflow Structure
-
-The workflow is defined in [`argo/workflow.yml`](../argo/workflow.yml) with the following structure:
-
-```yaml
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  generateName: mlops-ci-
-spec:
-  entrypoint: mlops-pipeline
-  serviceAccountName: s3-sa
-  arguments:
-    parameters:
-      - name: model-name
-        value: CaliforniaHousingRegressor
-```
-
-
-### Step 1: Model Training
-
-**Purpose:** Execute ML training pipeline and register model
-
-**Container:** `ghcr.io/atkaridarshan04/ml-trainer:v1.0.0`
-
-**Key operations:**
-1. Clone repository
-2. Configure DVC remote
-3. Pull dataset via `dvc pull`
-4. Execute `python -m pipelines.train`
-5. Query MLflow for latest model version
-6. Output model version for next step
-
-**Environment variables:**
-- `MLFLOW_TRACKING_URI`: MLflow server endpoint
-- `DATA_URI`: Dataset path
-- S3 credentials via `secretRef`
-
-**Output parameter:**
-```yaml
-outputs:
-  parameters:
-    - name: model-version
-      valueFrom:
-        path: /tmp/model_version.txt
-```
-
-### Step 2: Model Promotion
-
-**Purpose:** Update MLflow model alias to production
-
-**Container:** `ghcr.io/atkaridarshan04/mlflow-server:v3.8.0`
-
-**Input parameter:**
-```yaml
-inputs:
-  parameters:
-    - name: model-version
-```
-
-**Key operations:**
-1. Parse model version from previous step
-2. Connect to MLflow client
-3. Set `production` alias to latest version
-4. Validate promotion success
-
-**Critical fix:** String trimming to handle whitespace in version numbers
-
-### Step 3: Artifact URI Resolution
-
-**Purpose:** Resolve MLflow alias to physical S3 path
-
-**Container:** `python:3.10`
-
-**Key operations:**
-1. Install MLflow client
-2. Query model version by `production` alias
-3. Resolve download URI to S3 path
-4. Output URI for deployment update
-
-**Output parameter:**
-```yaml
-outputs:
-  parameters:
-    - name: model-uri
-      valueFrom:
-        path: /tmp/model_uri.txt
-```
-
-### Step 4: Git Configuration Update
-
-**Purpose:** Update Kubernetes manifest with new model URI
-
-**Container:** `alpine/git`
-
-**Input parameter:**
-```yaml
-inputs:
-  parameters:
-    - name: model-uri
-```
-
-**Key operations:**
-1. Clone repository with GitHub token
-2. Update `k8s/workloads/inference-service.yml`
-3. Replace `storageUri` with resolved S3 path
-4. Commit and push changes
-
-**GitOps pattern:** All deployment changes via Git commits
-
-## 🎯 Execution Guide
-
-### Apply Template
 ```bash
 kubectl apply -f argo/template.yml
-```
-
-### Submit Workflow
-
-**Basic submission:**
-```bash
 argo submit argo/workflow.yml --watch
 ```
 
-**With custom parameters:**
-```bash
-argo submit argo/workflow.yml \
-  --parameter model-name=CustomModel \
-  --watch
-```
+[`argo/template.yml`](../argo/template.yml) contains the four steps, and [`argo/workflow.yml`](../argo/workflow.yml) puts them in order. Apply the template again whenever you change it.
 
-### Monitor Execution
+A finished run looks like this:
 
-**List workflows:**
+![A finished workflow with four green steps](./__assets/argo_workflow_sucess.png)
+
+And this is the commit it makes:
+
+![The commit with the new model address](./__assets/git_commit_sucess.png)
+
+Now pull that commit and [deploy the model](./k8s.md#62-apply-it).
+
+## What each step does
+
+| Step | What it does | Passes on |
+|---|---|---|
+| `train` | Clones your fork, pulls the dataset with DVC, runs `pipelines/train.py`, then asks MLflow for the newest version number | The model version |
+| `promote` | Points the `production` alias at that version | |
+| `resolve-uri` | Asks MLflow for the [S3 address behind the alias](./mlflow.md#from-alias-to-s3-address) | The S3 address |
+| `update-git` | Writes that address to `storageUri` in `k8s/workloads/inference-service.yml`, commits and pushes to `main` | |
+
+The model name `CaliforniaHousingRegressor` is also set in `pipelines/train.py`. To use another name, change it there and in `argo/workflow.yml`.
+
+## When something fails
+
 ```bash
 argo list
-```
-
-**Get workflow details:**
-```bash
 argo get <workflow-name>
-```
-![argo_workflow_sucess](./__assets/argo_workflow_sucess.png)
-
-![git_commit_sucess](./__assets/git_commit_sucess.png)
-
-**View step logs:**
-```bash
 argo logs <workflow-name>
-argo logs <workflow-name> -c train-model
+argo logs <workflow-name> <pod-name>   # one step only
 ```
 
-**Follow live logs:**
-```bash
-argo logs <workflow-name> --follow
-```
-
-### Workflow Status
-
-**Successful execution indicators:**
-- All steps show `✓` status
-- MLflow shows new model version
-- Git repository updated with new `storageUri`
-- No error logs in any step
-
-**Common failure points:**
-- S3 permissions
-- MLflow connectivity
-- GitHub token expiration
-- Container image pull failures
-
----
+| Step that fails | Usual reason |
+|---|---|
+| Doesn't start | `argo/template.yml` or `rbac.yml` isn't applied |
+| `train` | Empty or wrong AWS keys, or the dataset was never pushed with `dvc push` |
+| `promote`, `resolve-uri` | MLflow isn't running in the `mlflow` namespace |
+| `update-git` | The token expired, can't write to your fork, or `main` doesn't accept direct pushes |

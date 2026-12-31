@@ -1,1 +1,1 @@
-RUN the [generate_sample.py](./generate_sample.py) script to create a sample input file for inference.
+Run `python data/inference/generate_sample.py` from the project root to create `sample_input.csv`, the input for batch inference. It takes 10 rows from `data/raw/housing.csv`, so pull or download the dataset first.

@@ -27,10 +27,12 @@ All non-raw data (splits, features, artifacts) is **deterministically generated 
 
 ### Install DVC
 ```bash
-pip install dvc dvc[s3]  # Include s3 support if using S3 remote
+pip install "dvc[s3]"
 ```
 
 ### 1️⃣ Initialize DVC
+
+> This repository is already set up with DVC. To use your own bucket, you only need `dvc remote modify housing-data-s3 url s3://<your-data-bucket>`, then `dvc add` and `dvc push` ([k8s.md, steps 1 and 2](./k8s.md#1-change-these-values-first)). Steps 1 to 3 below show how it was set up.
 
 Run once from the project root:
 
@@ -74,7 +76,7 @@ dvc remote add -d housing-data-s3 s3://housing-data-remote-bucket
 Commit all generated files:
 
 ```bash
-git add .dvc .dvcignore data/raw/housing.csv.dvc .gitignore
+git add .dvc .dvcignore data/raw/housing.csv.dvc
 git commit -m "data: initialize DVC and track raw housing dataset with DVC"
 ```
 
@@ -85,10 +87,9 @@ dvc push
 ```
 > Note: Make sure to configure the aws CLI with appropriate credentials if using S3.
 
-![dvc_remote](./__assets/dvc_remote_push.png)
+![The dvc push command](./__assets/dvc_remote_push.png)
 
-![s3_bucket_1](./__assets/s3_bucket_1.png)
-<!-- ![s3_bucket_2](./__assets/s3_bucket_2.png) -->
+![The dataset in the S3 bucket](./__assets/s3_bucket_1.png)
 
 
 ## 🔁 Updating the Dataset
@@ -99,12 +100,13 @@ Whenever the raw dataset changes:
 # Modify data/raw/housing.csv
 dvc status
 ```
-![dvc_status](./__assets/dvc_status.png)
+![dvc status shows the changed file](./__assets/dvc_status.png)
 
 Then run:
 
 ```bash
 dvc add data/raw/housing.csv
+git add data/raw/housing.csv.dvc
 git commit -m "data: update raw housing dataset"
 dvc push
 ```
@@ -119,13 +121,13 @@ To reproduce results from an older commit:
 ```bash
 git checkout <commit-hash>
 dvc pull
+export DATA_URI=data/raw/housing.csv
 python -m pipelines.train
 ```
 
-This guarantees:
+MLflow has to be reachable for this. See the [pipelines guide](../pipelines/README.md#setup) for the setup.
 
-* Correct code version
-* Correct dataset version
+You get the code and the dataset of that commit. `mlflow` has no fixed version in `requirements.txt`, so that package can be newer than it was back then.
 
 
 ## 📌 Summary
@@ -134,5 +136,3 @@ This guarantees:
 * Dataset versions are tied to Git commits
 * Pipelines generate all derived artifacts
 * This approach keeps data lineage clean, reproducible, and scalable
-
----
