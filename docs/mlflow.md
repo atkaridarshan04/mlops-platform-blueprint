@@ -15,7 +15,7 @@ MLflow runs **inside the Kubernetes cluster** with the following configuration:
 
 - **Deployment model**: Kubernetes Deployment
 - **Image**: Custom-built MLflow image
-- **Backend store**: In-cluster PostgreSQL (temporary)
+- **Backend store**: In-cluster PostgreSQL, without permanent storage: if its pod is replaced, runs, versions and aliases are lost
 - **Artifact store**: Amazon S3
 - **Service endpoint**:
 
@@ -23,22 +23,20 @@ MLflow runs **inside the Kubernetes cluster** with the following configuration:
   MLFLOW_TRACKING_URI=http://mlflow.mlflow.svc.cluster.local:5000
   ```
 
-This setup allows all in-cluster workloads (training jobs, promotion scripts) to interact with MLflow without external dependencies.
+Training jobs and the Argo workflow reach MLflow at this address, inside the cluster.
 
 ---
 
 ### Why a Custom MLflow Image
 
-The official MLflow images are intentionally minimal and unsuitable for production use when external services are involved.
-
-Production requirements include:
+The official `mlflow:v3.8.0` image contains only MLflow itself. This setup also needs:
 
 * **boto3 / botocore**
-  Required for S3-based artifact storage
+  To store model files in S3
 * **psycopg2**
-  Required for PostgreSQL backend store connectivity
+  To connect to PostgreSQL
 
-Because of this, a **custom MLflow image is built and maintained** with all required dependencies preinstalled.
+[`Dockerfile.mlflow`](../Dockerfile.mlflow) adds them. From v3.9.0 on, MLflow also publishes a `-full` image that already includes them.
 
 ---
 
@@ -81,7 +79,7 @@ Each Kubernetes training job execution maps to **one MLflow run**.
 
 ### What Gets Logged Per Run
 
-#### Parameters and Configuration
+#### Parameters
 
 * Model hyperparameters:
 
@@ -89,16 +87,13 @@ Each Kubernetes training job execution maps to **one MLflow run**.
   * `learning_rate`
   * `max_iter`
   * `random_state`
-* Training configuration
-* Random seeds
 
 ---
 
 #### Metrics and Performance
 
 * Training metrics (RMSE, R²)
-* Validation/test metrics (RMSE, R²)
-* Metrics logged independently for comparison
+* Test metrics (RMSE, R²)
 
 ---
 
@@ -106,11 +101,11 @@ Each Kubernetes training job execution maps to **one MLflow run**.
 
 * Dataset logged via **MLflow dataset tracking**
 * **DVC dataset hash** stored as MLflow tag
-* **S3 data path** recorded
+* **Path of the data file** recorded
 
-This guarantees each model can be traced back to the **exact dataset version** used.
+So each model can be traced back to the **exact dataset version** it was trained on.
 
-![mlflow-experiments](./__assets/mlflow-experiment.png)
+![A training run in MLflow](./__assets/mlflow-experiment.png)
 
 ---
 
@@ -120,12 +115,11 @@ To prevent training–serving skew, all inference-related code is packaged with 
 
 * Entire `src/` directory included using `code_paths`
 * Preprocessing and feature engineering preserved
-* Absolute imports enforced
 
 This ensures:
 
 * Identical code in training and inference
-* Self-contained model artifacts
+* The model works without a copy of this repository
 
 ---
 
@@ -138,7 +132,7 @@ Each run logs:
 * Bundled source code
 * Environment specifications
 
-![mlflow-artifacts](./__assets/mlflow-artifacts.png)
+![The files saved with a run](./__assets/mlflow-artifacts.png)
 
 
 
@@ -172,13 +166,13 @@ All trained models are registered under a single logical name:
 CaliforniaHousingRegressor
 ```
 
-![mlflow-amodel-version](./__assets/mlflow-model-version.png)
+![The registered model and its versions](./__assets/mlflow-model-version.png)
 
 ---
 
 ### Model Aliases
 
-The `production` alias represents the **currently approved model version**.
+The `production` alias marks the model version that should be in use.
 
 Training flow:
 
@@ -190,67 +184,24 @@ Training flow:
 
 ---
 
-### Resolution Flow (Critical)
+### From Alias to S3 Address
 
-Aliases and registry URIs are **logical references only**.
-KServe requires a **physical object storage path**.
+An alias such as `production` is only a name inside MLflow. KServe doesn't know MLflow, so it needs the real address of the model files in S3. That address is looked up once, when you deploy:
 
-The **exact resolution logic** is:
-
-#### 1) Logical reference
-```text
-models:/CaliforniaHousingRegressor@production
-```
-
-#### 2) Resolve to artifact URI
 ```python
 mv = client.get_model_version_by_alias("CaliforniaHousingRegressor", "production")
 uri = client.get_model_version_download_uri("CaliforniaHousingRegressor", mv.version)
+# s3://<your-mlflow-bucket>/1/models/m-<id>/artifacts
 ```
 
-#### 3) Physical artifact path
-```text
-s3://mlflow-artifact-store/.../models/m-<id>/artifacts
-```
+The result goes into `storageUri` in [`k8s/workloads/inference-service.yml`](../k8s/workloads/inference-service.yml). The [Argo workflow](./argo-workflow.md) does this by itself. By hand, use `scripts/resolve_model_artifact_uri.py` as shown in [k8s.md](./k8s.md#61-set-the-model-address).
 
-#### 4) KServe (InferenceService)
-```yaml
-storageUri: s3://mlflow-artifact-store/.../models/m-<id>/artifacts
-```
+So moving the alias doesn't change the running service. It changes when the new address is applied.
 
-A helper script is provided to perform this resolution:
-
-```
-scripts/resolve_model_artifact_uri.py
-```
-
----
-
-### Usage Patterns
-
-#### Batch Inference
-
-Batch jobs may directly use MLflow registry references:
+Batch inference is different: it talks to MLflow, so it can use the alias directly:
 
 ```python
-model = mlflow.pyfunc.load_model(
-    "models:/CaliforniaHousingRegressor@production"
-)
-```
-
-MLflow resolves the registry indirection internally.
-
----
-
-#### Online Inference (KServe)
-
-KServe must be configured with **resolved S3 paths**:
-
-```yaml
-spec:
-  predictor:
-    model:
-      storageUri: s3://mlflow-artifact-store-123-da/1/models/m-7065bfbb8b9f436fb9eafdcb97e192a9/artifacts/
+model = mlflow.pyfunc.load_model("models:/CaliforniaHousingRegressor@production")
 ```
 
 
@@ -274,6 +225,4 @@ http://localhost:5000
 
 Accessed via port-forwarding during development.
 
-> Ingress, authentication, can be added in future iterations.
-
----
+> Ingress and authentication can be added later.

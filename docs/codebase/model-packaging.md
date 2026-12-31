@@ -40,13 +40,13 @@ We package **all inference-time logic** into a **single MLflow PyFunc model arti
 MLflow PyFunc provides:
 - **Custom model classes** that can encapsulate preprocessing + prediction
 - **Code packaging** via `code_paths=["src"]` for absolute imports
-- **Environment consistency** through conda/pip requirements
+- **A list of required packages** saved with the model
 - **Signature enforcement** for input/output validation
 - **KServe compatibility** via MLServer runtime
 
 ### PyFunc Predict Contract
 
-The model uses the canonical PyFunc signature required for MLServer compatibility:
+The model uses the standard PyFunc signature:
 
 ```python
 def predict(self, context, model_input, params=None):
@@ -54,7 +54,7 @@ def predict(self, context, model_input, params=None):
     return predictions
 ```
 
-This signature is **mandatory** for KServe V2 protocol support.
+MLServer calls it for every V2 request. `context` and `params` are part of the signature, but this model doesn't use them.
 
 
 ## 🏗️ Implementation: HousingInferencePipeline
@@ -103,7 +103,9 @@ A single model version represents:
 - Exact preprocessing steps (fitted transformers)
 - Exact feature engineering logic
 - Exact trained model parameters
-- Exact code dependencies
+- The list of required packages
+
+> The default MLServer image doesn't install that list. It runs the model with the packages already in the image. If you change package versions, check that the model still loads there.
 
 ## Inference Interface
 
@@ -114,5 +116,3 @@ model.predict(raw_input_df)
 ```
 
 No preprocessing logic exists outside the model artifact.
-
----
