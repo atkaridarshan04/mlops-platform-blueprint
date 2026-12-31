@@ -13,6 +13,8 @@ real-time responses are not required.
 - **Runs predictions** using the unified model artifact
 - **Writes results** to disk `outputs/batch_run_001.json`
 
+To run it, see the [pipelines guide](../../pipelines/README.md#batch-inference).
+
 ## MLflow PyFunc Integration
 
 Batch inference uses the same unified model as KServe online inference:

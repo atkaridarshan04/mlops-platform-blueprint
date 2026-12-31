@@ -1,4 +1,4 @@
-# 🚀 ML from Scratch to Production
+# 🚀 MLOps Platform Blueprint
 
 <div align="center">
 
@@ -7,125 +7,62 @@
 [![DVC](https://img.shields.io/badge/DVC-13ADC7?logo=dvc&logoColor=white)](https://dvc.org/)
 [![MLflow](https://img.shields.io/badge/MLflow-0194E2?logo=mlflow&logoColor=white)](https://mlflow.org/)
 [![Argo](https://img.shields.io/badge/Argo-EF7B4D?logo=argo&logoColor=white)](https://argoproj.github.io/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white)](https://kubernetes.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**An end-to-end Machine Learning engineering project that demonstrates how an ML system evolves from experimentation into a production-ready, containerized, and deployable service.**
-
 </div>
 
+A model that predicts house prices in California, and everything needed to train it, version it and serve it on Kubernetes. The model is simple on purpose: this project is about the platform around it.
 
+## 🏗️ How it fits together
 
-## 🎯 Project Overview
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/__assets/architecture-dark.svg">
+  <img src="./docs/__assets/architecture.svg" alt="Data is versioned with DVC in S3. A Kubernetes Job or Argo Workflows trains the model and logs it to MLflow. The model registry feeds batch inference, and the model files in S3 feed KServe, which serves predictions." width="100%">
+</picture>
 
-This repository demonstrates the **full lifecycle of a Machine Learning system**, from early experimentation to production-oriented deployment.
+- **Every model can be traced back to its data.** MLflow stores the DVC hash of the dataset with each training run.
+- **Training and serving share the same code.** The data preparation is [packed inside the model](./docs/codebase/model-packaging.md), so both always treat the input the same way.
+- **Serving doesn't depend on MLflow.** KServe loads the model straight from S3, so predictions keep working when MLflow is down.
 
-Using the **California Housing dataset**, the project focuses on **engineering practices**:
+## 🚀 Start here
 
-- Reproducible training pipelines
-- Explicit separation between training and serving
-- Model lifecycle management with MLflow
-- Batch and online inference workflows
-- Docker-first execution
-- Kubernetes-ready architecture
+Follow [docs/k8s.md](./docs/k8s.md). It starts from zero: the tools, the cluster and the AWS setup, then every step up to a working prediction.
 
+## 📚 Guides
 
+| Do it | Guide |
+|---|---|
+| Deploy everything, step by step | [k8s.md](./docs/k8s.md) |
+| Version the dataset | [dvc.md](./docs/dvc.md) |
+| Automate training and promotion | [argo-workflow.md](./docs/argo-workflow.md) |
+| Run training or batch inference yourself | [pipelines](./pipelines/README.md) |
 
-## 🌿 Branch Architecture
+| Understand it | Guide |
+|---|---|
+| Experiments, model versions and aliases | [mlflow.md](./docs/mlflow.md) |
+| Why the data preparation is inside the model | [model-packaging.md](./docs/codebase/model-packaging.md) |
+| What happens during training | [training.md](./docs/workflows/training.md) |
+| What happens during a live prediction | [inference-online.md](./docs/workflows/inference-online.md) |
+| What happens during a batch prediction | [inference-batch.md](./docs/workflows/inference-batch.md) |
 
-This repository is structured as a **progressive learning path**, with each branch representing a stage in ML system maturity.
+## 🌿 Branches
 
-| Branch | Focus | Key Question |
-|------|------|-------------|
-| `ml-baseline` | ML experimentation | *How do we explore data and choose a model?* |
-| `api-baseline` | Serving fundamentals | *How do we expose a trained model?* |
-| `main` | Production MLOps | *How does this become reliable and deployable?* |
+Each branch is one stage of the same project.
 
-The `main` branch represents the **final, production-oriented design**.
-
-
-
-## 🏗️ System Architecture Overview
-
-The platform implements a Kubernetes-native ML system with:
-
-- **DVC + S3**: Dataset versioning and storage
-- **Kubernetes Jobs**: Ephemeral training workloads
-- **MLflow (in-cluster)**: Custom image with boto3, psycopg2 dependencies
-- **Model Registry**: Alias-based promotion workflows
-- **KServe + MLServer**: V2 protocol serving with direct S3 access
-- **Separation of concerns**: Control plane (MLflow) vs data plane (S3) vs serving plane (KServe)
-
-### Data Flow
-
-```
-DVC (S3) → K8s Training Job → MLflow (K8s) → S3 Artifacts → KServe → V2 Inference
-```
-
-1. **DVC** manages dataset versions in S3
-2. **Kubernetes Job** pulls data via DVC, executes training
-3. **MLflow** (in-cluster) logs experiments and model metadata
-4. **S3** stores model artifacts (PyFunc + code + dependencies)
-5. **Model Registry** creates version and updates alias
-6. **KServe** pulls model from S3 using resolved `storageUri`
-7. **MLServer** loads PyFunc model and serves via V2 protocol
-
-[![System Architecture Diagram](./docs/__assets/architecture.svg)](./docs/__assets/architecture.png)
-
-
-## 🚀 Quick Start (Main Branch)
-
-```bash
-git clone https://github.com/atkaridarshan04/ml-from-scratch-to-prod.git
-cd ml-from-scratch-to-prod
-git checkout main
-```
-
-### Production Deployment
-
-➡️ See: [docs/k8s.md](./docs/k8s.md)
-
-
-
-## 🗂️ Project Structure (Main)
-
-```
-ml-from-scratch-to-prod/
-├── .dvc/                 # DVC configuration
-├── argo/                 # Argo Workflows Manifests
-├── data/                 # Raw data and inference inputs
-├── docs/                 # Architecture, workflows, and decisions
-├── k8s/                  # Kubernetes manifests
-├── pipelines/            # Training & batch inference entry points
-├── src/                  # Core ML logic
-├── scripts/              # Scripts
-├── requirements.txt      # Dependencies
-├── Dockerfile.mlflow     # Custome MLFlow Docker image
-├── Dockerfile.train      # Training Job Docker image
-└── README.md             # This file
-```
-
-
-
-# 📚 Documentation Hub
-
-| **Topic** | **Document** |
-|-----------|-------------|
-| Data versioning | [dvc.md](./docs/dvc.md) |
-| MLflow architecture | [mlflow.md](./docs/mlflow.md) |
-| Argo Workflows CI | [argo-workflow.md](./docs/argo-workflow.md) |
-| Model packaging | [model-packaging.md](./docs/codebase/model-packaging.md) |
-| Training workflow | [training.md](./docs/workflows/training.md) |
-| Batch inference | [inference-batch.md](./docs/workflows/inference-batch.md) |
-| Online inference | [inference-online.md](./docs/workflows/inference-online.md) |
-| Kubernetes deployment | [k8s.md](./docs/k8s.md) |
-
+| Branch | What it shows |
+|---|---|
+| [`ml-baseline`](https://github.com/atkaridarshan04/mlops-platform-blueprint/tree/ml-baseline) | Exploring the data and choosing a model |
+| [`api-baseline`](https://github.com/atkaridarshan04/mlops-platform-blueprint/tree/api-baseline) | Serving the model from an API, with its files on disk |
+| `main` | The full platform on Kubernetes |
 
 ## 📄 License
 
-This project is licensed under the MIT License.
-See the [LICENSE](LICENSE) file for details.
+[MIT](LICENSE)
 
----
+<div align="center">
+
+**⭐ Star this repository if you find it helpful!**
+
+</div>

@@ -26,7 +26,7 @@ Training runs as **ephemeral Kubernetes Jobs** that pull code and data at runtim
 - **Deterministic split** into train/test with fixed random state
 
 ### Model Pipeline
-- **Preprocessing fitted** on training data (imputation, encoding)
+- **Preprocessing fitted** on training data (imputation, encoding), then new features are added
 - **Model trained** with logged hyperparameters
 - **Evaluation** on both training and test sets
 - **Unified PyFunc** packages preprocessing + model + code
@@ -53,14 +53,13 @@ mlflow.pyfunc.log_model(
 ## Environment Configuration
 
 ### Kubernetes Job Environment
-- **Python 3.10**: Matches serving environment to avoid serialization issues
+- **Python 3.10**: Same version as the MLServer image that serves the model, because a saved Python model may not load on another version
 - **MLflow URI**: `http://mlflow.mlflow.svc.cluster.local:5000`
-- **S3 credentials**: Static credentials (IRSA deferred to future)
+- **Data file**: `DATA_URI`, required by `pipelines/train.py`
+- **S3 credentials**: Static keys from the `s3creds` secret (IRSA later)
 - **Dependencies**: Captured in custom trainer image
 
 ### Output Artifacts
 - **MLflow experiment run**: Parameters, metrics, dataset lineage
-- **S3 model artifacts**: PyFunc model + code + dependencies
+- **S3 model artifacts**: PyFunc model, code and the list of required packages
 - **Model Registry**: New version
-
----

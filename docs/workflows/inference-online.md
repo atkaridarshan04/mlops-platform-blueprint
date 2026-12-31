@@ -2,11 +2,10 @@
 
 ## Architecture Overview
 
-Online inference uses **KServe with MLServer runtime** for production-grade model serving with:
+Online inference uses **KServe with MLServer runtime** to serve the model:
 - **Direct S3 model loading**: No MLflow runtime dependency
 - **V2 protocol only**: Tensor-based inference
 - **MLflow PyFunc compatibility**: Preprocessing bundled with model
-- **Production scalability**: Kubernetes-native serving
 
 **Critical principle**: Inference pods **never talk to MLflow**. They only read from S3.
 
@@ -48,35 +47,9 @@ All preprocessing logic is bundled within the model:
 - **Input validation**: Enforced by MLflow signatures
 
 
-## Model Resolution and Loading
+## Where the Model Address Comes From
 
-### Deployment-Time Resolution
-Logical model references are resolved outside the inference runtime.
-
-```bash
-models:/CaliforniaHousingRegressor@production
-          ↓
-MLflow Model Registry
-          ↓
-get_model_version_download_uri(name, version)
-          ↓
-s3://mlflow-artifact-store/.../models/m-<id>/artifacts
-```
-
-
-### KServe Configuration
-```yaml
-spec:
-  predictor:
-    model:
-      storageUri: "s3://mlflow-artifact-store/.../models/m-<id>/artifacts"
-```
-
-### Runtime Loading Process
-- **KServe** downloads artifacts from S3 `storageUri`
-- **MLServer** loads complete MLflow PyFunc model
-- **No registry lookup** - uses cached S3 artifacts
-- **Self-contained** - all code and dependencies included
+The S3 address is looked up when you deploy, not when a request comes in. See [From alias to S3 address](../mlflow.md#from-alias-to-s3-address).
 
 ## V2 Protocol Details
 
@@ -86,6 +59,9 @@ POST /v2/models/{model_name}/infer
 ```
 
 ### Request Format (Tensor-based)
+
+Shortened to two of the nine columns. [k8s.md](../k8s.md#7-test-a-prediction) has a complete request you can run.
+
 ```json
 {
   "inputs": [
@@ -106,5 +82,3 @@ POST /v2/models/{model_name}/infer
 ```
 
 **Important**: V1 endpoints (`/v1/models/{model}:predict`) are **not available** with MLServer runtime.
-
----
